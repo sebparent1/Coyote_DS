@@ -1,3 +1,4 @@
+install.packages(c("tidyverse","ggplot2","skimr","dplyr","lubridate"))
 library(tidyverse)
 library(ggplot2)
 library(skimr)
@@ -27,7 +28,16 @@ site_covs<-site_covs|>
   mutate(
     intact_forest=lc_broadleaf+lc_coniferous+lc_mixedwood
   )
-names(site_covs)
+
+buffer<-500
+covs_buffer<-site_covs|>
+  filter(buffer_dist==buffer)
+
+covs_buffer<-covs_buffer|>
+  mutate(
+    site=gsub("^LU0*([0-9]+)_([0-9]+)$","LU\\1_\\2",site),
+    site=gsub("^LU([0-9]+)_([0-9])$","LU\\1_0\\2",site)
+  )
 
 
 #----DAYMET sorting----
@@ -82,7 +92,7 @@ snow<-snow|>
 #----Combine snow and DAYMET----
 
 daymet_snow<-snow|>
-  left_join(daily_climate,by=c("site","date"))
+  left_join(daily_climate,by=c("site","date","array"))
 
 daymet_snow$snow[is.na(daymet_snow$snow)]<-100
 
@@ -119,7 +129,7 @@ daymet_snow_gt50<-daymet_snow|>
 
 #----Freeze thaw event ID----
 
-#ID FTF and create days since FTF column
+#ID FTF and create days since FTF column (resets if snow <50)
 #Snow cover: 100
 daymet_ftf_100<-daymet_snow_100|>
   mutate(
@@ -130,11 +140,14 @@ daymet_ftf_100<-daymet_snow_100|>
     ftf_event=as.integer(
       winter&
         freeze&lag(thaw,default=FALSE)
-  ))|>
+    ),
+    snow_reset=snow=="100"|snow==0
+  )|>
   group_by(site,winter_year)|>
   mutate(
     idx=row_number(),
-    last_event_idx=cummax(if_else(ftf_event==1,idx,0)),
+    last_event_idx=if_else(snow_reset,0L,
+                           cummax(if_else(ftf_event==1,idx,0L))),
     days_since_ftf=if_else(last_event_idx==0,NA_integer_, idx-last_event_idx)
   )|>
   ungroup()
@@ -149,11 +162,14 @@ daymet_ftf_gt50<-daymet_snow_gt50|>
     ftf_event=as.integer(
       winter&
         freeze&lag(thaw,default=FALSE)
-    ))|>
+    ),
+    snow_reset=snow=="<50"|snow==0
+    )|>
   group_by(site,winter_year)|>
   mutate(
     idx=row_number(),
-    last_event_idx=cummax(if_else(ftf_event==1,idx,0)),
+    last_event_idx=if_else(snow_reset,0L,
+      cummax(if_else(ftf_event==1,idx,0L))),
     days_since_ftf=if_else(last_event_idx==0,NA_integer_, idx-last_event_idx)
   )|>
   ungroup()
@@ -172,8 +188,6 @@ daymet_ftf_gt50<-daymet_ftf_gt50|>
   )|>
   ungroup()
 
-sum(is.na(daymet_ftf_gt50$lat))
-which(is.na(daymet_snow$lat))
 
 #----Coyote detection sorting----
 
@@ -188,15 +202,15 @@ detect<-detect|>
 #Remove non-coyote observations and make it daily
 detect_coy<-detect|>
   filter(species=="coyote")|>
-  group_by(site,date)|>
+  group_by(site,date,array)|>
   summarise(presence_absence=1,.groups="drop")
 
 #Combine coyote and FTF for >50 snow
 ftf_gt50_coy<-daymet_ftf_gt50|>
-  left_join(detect_coy,by=c("site","date"))
+  left_join(detect_coy,by=c("site","date","array"))
 
 ftf_gt50_coy<-ftf_gt50_coy|>
-select(site,date,month,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf,
+select(site,array,date,month,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf,
        presence_absence,max_temp_C,min_temp_C,crust_thickness)
 
 ftf_gt50_coy<-ftf_gt50_coy|>
@@ -213,6 +227,18 @@ ftf_gt50_coy <- ftf_gt50_coy|>
       TRUE ~ NA_real_
     ))
 
+#Remove observations (make N/A) for no snow (removes 25 observations)
+ftf_gt50_coy<-ftf_gt50_coy|>
+  mutate(presence_absence=if_else(snow%in%c("0","<50"),
+  NA_integer_,
+  presence_absence))
+
+#Remove observations (make N/A) for >5 days since ftf
+ftf_gt50_coy<-ftf_gt50_coy|>
+  mutate(presence_absence=if_else(days_since_ftf>7,
+                                  NA_integer_,
+                                  presence_absence))
+
 #Combine coyote and FTF for 100 snow
 ftf_100_coy<-daymet_ftf_100|>
   left_join(detect_coy,by=c("site","date"))
@@ -222,3 +248,16 @@ ftf_100_coy<-ftf_100_coy|>
 
 ftf_100_coy<-ftf_100_coy|>
   mutate(presence_absence=if_else(is.na(presence_absence),0L,1L))
+
+
+#----Write csv----
+
+covs_final<-ftf_gt50_coy|>
+  select(site,array,date,month,presence_absence,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf
+         ,crust_thickness)
+covs_final<-covs_final|>
+  left_join(covs_buffer|>select(site,cfi_with_harvest,intact_forest),
+            by="site")
+
+
+write.csv()

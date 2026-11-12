@@ -1,3 +1,4 @@
+install.packages("patchwork")
 library(tidyverse)
 library(ggplot2)
 library(skimr)
@@ -16,7 +17,7 @@ cam_days<-read.csv("data/raw/OSM_operating_days_2021-2024.csv")
 
 #----Site covariate exploration----
 
-buffer<-1000
+buffer<-500
 covs_buffer<-site_covs|>
   filter(buffer_dist==buffer)
 
@@ -179,7 +180,6 @@ days_since<-ggplot(ftf_gt50_coy,
   coord_cartesian(xlim=c(0,7),ylim=c(0,1000))+
   theme_minimal()
 
-
 #Histogram of min temp, normal
 min_temp<-ggplot(ftf_gt50_coy,
        aes(x=min_temp_C))+
@@ -198,7 +198,7 @@ precip<-ggplot(ftf_gt50_coy,
   geom_histogram(bins=30)+
   theme_minimal()
 
-#Histogram of precip
+#Histogram of crust thickness
 thickness<-ggplot(ftf_gt50_coy,
                aes(x=crust_thickness))+
   geom_histogram(bins=20)+
@@ -211,7 +211,7 @@ thickness<-ggplot(ftf_gt50_coy,
 #----Coyote detection exploration----
 
 #Basic coyote stats
-sum(ftf_gt50_coy$presence_absence==1,na.rn=TRUE) #224 for >50, 194 for 100 independent winter detections
+sum(ftf_gt50_coy$presence_absence==1,na.rm=TRUE) #224 for >50, 194 for 100 independent winter detections
 
 n_distinct(ftf_gt50_coy$site) #225 sites for >50, 224 sites for 100 (231 total)
 
@@ -225,12 +225,14 @@ detect_site_percent<-ftf_gt50_coy|>
 
 mean(detect_site_percent$pct_detect)#0.74% for >50, 0.72% for 100
 
+sum(is.na(ftf_gt50_coy$presence_absence))
+
 #Histogram of coyote detections through the winter
 ftf_gt50_coy<-ftf_gt50_coy|>
   mutate(month=factor(month))
 
 ggplot(ftf_gt50_coy|>
-         filter(presence_absence==1),
+         filter(presence_absence==2),
        aes(x=month))+
   geom_histogram(stat="count")+
   theme_minimal()
@@ -239,13 +241,13 @@ ggplot(ftf_gt50_coy|>
 ggplot(ftf_gt50_coy|>
          filter(presence_absence==1),
        aes(x=days_since_ftf))+
-  geom_histogram(bins=50)+
-  coord_cartesian(xlim=c(0,10))
+  geom_histogram(bins=10)+
+  coord_cartesian(xlim=c(0,5))+
   theme_minimal()
 
 #Histogram of coyote detections after FTF for 100
 ggplot(ftf_100_coy|>
-         filter(presence_absence==1),
+         filter(presence_absence==2),
        aes(x=days_since_ftf))+
   geom_histogram(bins=50)+
   theme_minimal()
@@ -258,14 +260,14 @@ ggplot(detect_site_percent,
 
 #Histogram of coyote detections and min temp
 ggplot(ftf_gt50_coy|>
-         filter(presence_absence==1),
+         filter(presence_absence==2),
        aes(x=min_temp_C))+
   geom_histogram(bins=50)+
   theme_minimal()
 
 #Histogram of coyote detections and max temp
 ggplot(ftf_gt50_coy|>
-         filter(presence_absence==1),
+         filter(presence_absence==2),
        aes(x=max_temp_C))+
   geom_histogram(bins=50)+
   theme_minimal()
@@ -275,9 +277,9 @@ ggplot(ftf_gt50_coy, aes(x=factor(presence_absence)))+
   geom_bar()+
   theme_minimal()
 
-#Dotplot for coyote detections and precipitation
+#Dotplot for coyote detections and precipitation??
 ggplot(ftf_gt50_coy|>
-         filter(presence_absence==1),
+         filter(presence_absence==2),
        aes(x=precip_mm, y=reorder(site)))+
   geom_segment(aes(x=0,xend=precip_mm,y=reorder(site,precip_mm),
                    yend=reorder(site,precip_mm)),
@@ -297,7 +299,7 @@ ggplot(ftf_gt50_coy|>
 
 #Spearman's correlation
 covs_interest<-covs_buffer|>
-  select(cfi,cfi_with_harvest,harvest_0_15,seismic_total,veg_edges,lc_coniferous,lc_mixedwood,lc_shrubs,lc_herbs,lc_broadleaf,roads,intact_forest)
+  select(cfi_with_harvest,intact_forest)
 
 cor(covs_interest,method="spearman")
 
@@ -306,5 +308,5 @@ climate_covs<-ftf_gt50_coy|>
 
 cor(climate_covs,method="spearman")
 
- #VIF (variance inflation factors)???
+#VIF (variance inflation factors)???
 

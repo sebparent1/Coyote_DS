@@ -6,6 +6,8 @@ library(dplyr)
 library(lubridate)
 rm(list=ls())
 
+Sys.setenv(TZ = "America/Vancouver")
+
 
 #---Read data----
 
@@ -23,10 +25,16 @@ site_covs<-read.csv("data/raw/OSM_site_covariates_2021-2024.csv")
 
 #----Site sorting----
 
+
 #Create intact forest covariate
 site_covs<-site_covs|>
   mutate(
     intact_forest=lc_broadleaf+lc_coniferous+lc_mixedwood
+  )
+
+site_covs<-site_covs|>
+  mutate(
+    wide_lf=roads+seismic_lines_conventional+pipe_trans
   )
 
 buffer<-500
@@ -42,9 +50,10 @@ covs_buffer<-covs_buffer|>
 
 #----DAYMET sorting----
 
+
 #Trim extra years
 daily_climate<-daily_climate|>
-  filter(year>=2021,year<=2024)
+  filter(year>=2021,year<=2025)
 
 #Add date column
 daily_climate<-daily_climate|>
@@ -57,10 +66,44 @@ daily_climate<-daily_climate|>
     site=gsub("^LU([0-9]+)_([0-9])$","LU\\1_0\\2",site)
   )
 
-unique(daily_climate$site)
+#Fix leap year Dec 31 2024
+dec30<-daily_climate|>
+  filter(date==as.Date("2024-12-30"))
+
+jan1<-daily_climate|>
+  filter(date==as.Date("2025-01-01"))|>
+  select(
+    site,
+    swe_jan1=snow_water_equiv_kgM2,
+    precip_jan1=precip_mm,
+    max_temp_jan1=max_temp_C,
+    min_temp_jan1=min_temp_C)
+
+dec31<-dec30|>
+  rename(
+    swe_dec30=snow_water_equiv_kgM2,
+    max_temp_dec30=max_temp_C,
+    min_temp_dec30=min_temp_C)|>
+  left_join(jan1,by="site")|>
+  mutate(
+    date=as.Date("2024-12-31"),
+    day=366,
+    
+    snow_water_equiv_kgM2=swe_jan1-precip_jan1,
+    precip_mm=snow_water_equiv_kgM2-swe_dec30,
+    
+    max_temp_C=(max_temp_dec30+max_temp_jan1)/2,
+    min_temp_C=(min_temp_dec30+min_temp_jan1)/2)|>
+  select(names(daily_climate))
+
+daily_climate<-bind_rows(
+  daily_climate,
+  dec31)|>
+  arrange(site,date)
 
 
 #----Snow sorting----
+
 
 #Combine csv
 timelapse_21_24<-bind_rows(timelapse_21,timelapse_22,timelapse_23,timelapse_24)
@@ -68,6 +111,10 @@ timelapse_21_24<-bind_rows(timelapse_21,timelapse_22,timelapse_23,timelapse_24)
 #Extract snow, site and date info
 snow<-timelapse_21_24|>
   select(site,array,snow,datetime,month,year)
+
+#Trim years
+snow<-snow|>
+  filter(year>=2021,year<=2025)
 
 #Normalize site names
 snow<-snow|>
@@ -79,35 +126,65 @@ snow<-snow|>
 #Create date column and get one snow value per day
 snow<-snow|>
   mutate(
-    datetime=as.POSIXct(datetime,
-                        format="%Y-%m-%dT%H:%M:%SZ",
-                        tz="UTC"),
-    date=as.Date(datetime))
+    datetime=ifelse(
+      grepl("T",datetime),
+      as.character(
+        as.POSIXct(datetime,
+                   format="%Y-%m-%dT%H:%M:%SZ",
+                   tz="UTC")),
+      as.character(
+    as.POSIXct(datetime,
+                        format="%Y-%m-%d %H:%M:%S",
+                        tz="UTC"))),
+datetime=as.POSIXct(datetime,
+                    tz="UTC"),
+date=as.Date(datetime))
+      
 
 snow<-snow|>
-  filter(format(datetime,"%H:%M:%S")=="12:00:00")|>
-  distinct(site,date,.keep_all=TRUE)
+  mutate(
+    hour_diff=abs(hour(datetime)+minute(datetime)/60-12)
+  )|>
+  group_by(site,date)|>
+  slice_min(hour_diff,n=1,with_ties=FALSE)|>
+  ungroup()
+
+#Fix NA row
+snow<-snow|>
+  mutate(site=replace(site,
+                      is.na(site)&date==as.Date("2023-04-08"),
+                      "LU1_46"),
+         array=replace(array,is.na(site)&date==as.Date("2023-04-08"),
+                       "LU1"))
 
 
 #----Combine snow and DAYMET----
 
-daymet_snow<-snow|>
-  left_join(daily_climate,by=c("site","date","array"))
 
-daymet_snow$snow[is.na(daymet_snow$snow)]<-100
+daymet_snow<-snow|>
+  left_join(daily_climate,by=c("site","date"))
 
 
 #----Trim data to first/last snow (>50 or 100)----
 
+
 #Sort from first 100 to last 100
 daymet_snow_100<-daymet_snow|>
-  group_by(site)|>
   mutate(
-    first_100=min(datetime[snow==100|snow=="Deep"],na.rm=TRUE),
-    last_100=max(datetime[snow==100|snow=="Deep"],na.rm=TRUE)
+    snow_chr=trimws(as.character(snow)),
+    is_deep=snow_chr=="Deep",
+    is_100=snow_chr=="100",
+    snow_season_100=is_deep|is_100
+  )|>
+  group_by(site)|>
+  mutate(  
+    first_100=min(datetime[snow_season_100],na.rm=TRUE),
+    last_100=max(datetime[snow_season_100],na.rm=TRUE)
   )|>
   ungroup()|>
   filter(datetime>=first_100&datetime<=last_100)
+
+daymet_snow_100$snow[is.na(daymet_snow_100$snow)]<-100
 
 #Sort from first >50 to last >50
 daymet_snow_gt50<-daymet_snow|>
@@ -126,8 +203,18 @@ daymet_snow_gt50<-daymet_snow|>
   ungroup()|>
   filter(datetime>=first_50&datetime<=last_50)
 
+daymet_snow_gt50$snow[is.na(daymet_snow_gt50$snow)]<-100
+
+#Add array column
+daymet_snow_gt50<-daymet_snow_gt50|>
+  rename(array=array.x)
+
+daymet_snow_100<-daymet_snow_100|>
+  rename(array=array.x)
+
 
 #----Freeze thaw event ID----
+
 
 #ID FTF and create days since FTF column (resets if snow <50)
 #Snow cover: 100
@@ -153,6 +240,7 @@ daymet_ftf_100<-daymet_snow_100|>
   ungroup()
 
 #Snow cover: >50
+#Not working???
 daymet_ftf_gt50<-daymet_snow_gt50|>
   mutate(
     winter_year=if_else(month(date) >= 10 ,year(date),year(date)-1),
@@ -174,17 +262,51 @@ daymet_ftf_gt50<-daymet_snow_gt50|>
   )|>
   ungroup()
 
-#Add crust thickness column (# of FTF since last snow or full melt)
-daymet_ftf_gt50<-daymet_ftf_gt50|>
-  mutate(reset=(snow<50)|(snow==0)|(precip_mm!=0))|>
-  mutate(
-    snowpack_id=cumsum(reset)
-  )
 
-daymet_ftf_gt50<-daymet_ftf_gt50|>
-  group_by(snowpack_id)|>
+#Working one I think
+daymet_ftf_gt50<-daymet_snow_gt50|>
   mutate(
-    crust_thickness=cumsum(ftf_event)
+    winter_year=if_else(month(date>=10,
+                          year(date),
+                          year(date)-1),
+    winter=month(date)%in% c(10,11,12,1,2,3,4),
+    freeze=min_temp_C<0,
+    thaw=max_temp_C>0,
+    ftf_event=winter&
+      freeze&
+      lag(thaw,default=FALSE),
+    snow_reset=snow %in%c("0","<50")
+  ))|>
+  group_by(site,winter_year)|>
+  mutate(
+    snowpack_id=cumsum(snow_reset)
+  )|>
+  group_by(site,winter_year,snowpack_id)|>
+  mutate(
+    idx=row_number(),
+    last_event_idx =cummax(
+      if_else(ftf_event, idx,0L)
+    ),
+    days_since_ftf=if_else(
+      last_event_idx==0,
+      NA_integer_,
+      idx-last_event_idx
+    ))|>
+  ungroup()
+
+daymet_ftf_gt50 <- daymet_ftf_gt50 |>
+  filter(site != "LU14_74")
+
+#Add cumulative FTF column (# of FTF since last snow or full melt)
+daymet_ftf_gt50<-daymet_ftf_gt50|>
+  group_by(site,winter_year)|>
+  mutate(
+    reset=snow %in%c("0","<50")|precip_mm!=0,
+    snowpack_id=cumsum(reset)
+  )|>
+  group_by(site,winter_year,snowpack_id)|>
+  mutate(
+    cumulative_ftf=cumsum(ftf_event)
   )|>
   ungroup()
 
@@ -211,7 +333,7 @@ ftf_gt50_coy<-daymet_ftf_gt50|>
 
 ftf_gt50_coy<-ftf_gt50_coy|>
 select(site,array,date,month,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf,
-       presence_absence,max_temp_C,min_temp_C,crust_thickness)
+       presence_absence,max_temp_C,min_temp_C,cumulative_ftf)
 
 ftf_gt50_coy<-ftf_gt50_coy|>
   mutate(presence_absence=if_else(is.na(presence_absence),0L,1L))
@@ -227,15 +349,15 @@ ftf_gt50_coy <- ftf_gt50_coy|>
       TRUE ~ NA_real_
     ))
 
-#Remove observations (make N/A) for no snow (removes 25 observations)
+#Remove observations (make N/A) for no snow
 ftf_gt50_coy<-ftf_gt50_coy|>
   mutate(presence_absence=if_else(snow%in%c("0","<50"),
   NA_integer_,
   presence_absence))
 
-#Remove observations (make N/A) for >5 days since ftf
+#Remove observations (make N/A) for >30 days since ftf
 ftf_gt50_coy<-ftf_gt50_coy|>
-  mutate(presence_absence=if_else(days_since_ftf>7,
+  mutate(presence_absence=if_else(days_since_ftf>30,
                                   NA_integer_,
                                   presence_absence))
 
@@ -249,15 +371,18 @@ ftf_100_coy<-ftf_100_coy|>
 ftf_100_coy<-ftf_100_coy|>
   mutate(presence_absence=if_else(is.na(presence_absence),0L,1L))
 
+sum(covs_final$presence_absence==1,na.rm=TRUE)
 
-#----Write csv----
 
+#----Final dataframe----
 covs_final<-ftf_gt50_coy|>
   select(site,array,date,month,presence_absence,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf
-         ,crust_thickness)
+         ,cumulative_ftf)
 covs_final<-covs_final|>
-  left_join(covs_buffer|>select(site,cfi_with_harvest,intact_forest),
+  left_join(covs_buffer|>select(site,seismic_lines_conventional,seismic_lines_3D,
+                                seismic_total,roads,cfi_with_harvest,lc_coniferous,
+                                ,wide_lf,intact_forest),
             by="site")
 
+unique(daily_climate$site)
 
-write.csv()

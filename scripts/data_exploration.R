@@ -213,7 +213,7 @@ thickness<-ggplot(ftf_gt50_coy,
 #Basic coyote stats
 sum(ftf_gt50_coy$presence_absence==1,na.rm=TRUE) #224 for >50, 194 for 100 independent winter detections
 
-n_distinct(ftf_gt50_coy$site) #225 sites for >50, 224 sites for 100 (231 total)
+n_distinct(ftf_gt50_coy$site) #533 sites for >50, 224 sites for 100 (231 total)
 
 detect_site_percent<-ftf_gt50_coy|>
   group_by(site)|>
@@ -223,7 +223,7 @@ detect_site_percent<-ftf_gt50_coy|>
     pct_detect=detect_days/total_days*100
   )
 
-mean(detect_site_percent$pct_detect)#0.74% for >50, 0.72% for 100
+mean(detect_site_percent$pct_detect)#0.63% for >50, % for 100
 
 sum(is.na(ftf_gt50_coy$presence_absence))
 
@@ -232,9 +232,10 @@ ftf_gt50_coy<-ftf_gt50_coy|>
   mutate(month=factor(month))
 
 ggplot(ftf_gt50_coy|>
-         filter(presence_absence==2),
+         filter(presence_absence==1),
        aes(x=month))+
   geom_histogram(stat="count")+
+  labs(title="Coyote detections by month",x="Month",y="Count")+
   theme_minimal()
 
 #Histogram of coyote detections after FTF for >50
@@ -299,12 +300,12 @@ ggplot(ftf_gt50_coy|>
 
 #Spearman's correlation
 covs_interest<-covs_buffer|>
-  select(cfi_with_harvest,intact_forest)
+  select(wide_lf,seismic_lines_conventional,lc_coniferous)
 
 cor(covs_interest,method="spearman")
 
 climate_covs<-ftf_gt50_coy|>
-  select(crust_thickness,snow_water_equiv_kgM2,days_since_ftf)
+  select(cumulative_ftf,snow_water_equiv_kgM2,days_since_ftf)
 
 cor(climate_covs,method="spearman")
 

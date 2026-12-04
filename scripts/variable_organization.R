@@ -373,7 +373,7 @@ ftf_100_coy<-ftf_100_coy|>
 
 sum(covs_final$presence_absence==1,na.rm=TRUE)
 
-
+rm(covs_final)
 #----Final dataframe----
 covs_final<-ftf_gt50_coy|>
   select(site,array,date,month,presence_absence,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf
@@ -381,7 +381,7 @@ covs_final<-ftf_gt50_coy|>
 covs_final<-covs_final|>
   left_join(covs_buffer|>select(site,seismic_lines_conventional,seismic_lines_3D,
                                 seismic_total,roads,cfi_with_harvest,lc_coniferous,
-                                ,wide_lf,intact_forest),
+                                ,wide_lf,intact_forest,pipe_trans),
             by="site")
 
 unique(daily_climate$site)

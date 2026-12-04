@@ -5,6 +5,7 @@ library("lme4")
 library("sjPlot")
 library("AICcmodavg")
 library("broom.mixed")
+library("performance")
 
 #----Cox Mixed Effects----
 coxme_climate<-coxme(Surv(days_since_ftf,presence_absence)~cumulative_ftf+
@@ -95,9 +96,9 @@ tidy(wide_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-#Seismic lines - NEGATIVE EFFECT
-seismic_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+(1|array)+(1|month),
-                   data=glm_data,family=binomial)
+# 3. Seismic lines  - NEGATIVE EFFECT
+seismic_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+
+                         (1|array)+(1|month),data=glm_data,family=binomial)
 summary(seismic_glm)
 
 plot_model(
@@ -111,7 +112,39 @@ tidy(seismic_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 3. Snow depth - NO EFFECT (with month)
+# 4. Seismic lines and FTF - BOTH STRONG NEGATIVE EFFECT
+seismic_ftf_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+scale(days_since_ftf)+
+                     (1|array)+(1|month),data=glm_data,family=binomial)
+summary(seismic_ftf_glm)
+
+plot_model(
+  seismic_ftf_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(seismic_ftf_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+# 4. Seismic lines, FTF and Snow Depth- BOTH STRONG NEGATIVE EFFECT
+seismic_ftf_depth_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+scale(days_since_ftf)+
+                         scale(snow_water_equiv_kgM2)+
+                         (1|array)+(1|month),data=glm_data,family=binomial)
+summary(seismic_ftf_glm)
+
+plot_model(
+  seismic_ftf_depth_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(seismic_ftf_depth_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 5. Snow depth - NO EFFECT (with month)
 snow_glm<-glmer(presence_absence~scale(snow_water_equiv_kgM2)+(1|array)+(1|month),
                    data=glm_data,family=binomial)
 summary(snow_glm)
@@ -127,7 +160,7 @@ tidy(snow_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 4. Coniferous - NO EFFECT
+# 6. Coniferous - NO EFFECT
 coni_glm<-glmer(presence_absence~scale(lc_coniferous)+(1|array)+(1|month),
                    data=glm_data,family=binomial)
 summary(coni_glm)
@@ -143,7 +176,7 @@ tidy(coni_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 5. Cumulative FTF - NO EFFECT
+# 7. Cumulative FTF - NO EFFECT
 cumu_glm<-glmer(presence_absence~scale(cumulative_ftf)+(1|array)+(1|month),
                    data=glm_data,family=binomial)
 summary(cumu_glm)
@@ -159,7 +192,7 @@ tidy(cumu_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 6. Days since and cumulative FTF - DS_FTF NEGATIVE EFFECT
+# 8. Days since and cumulative FTF - DS_FTF NEGATIVE EFFECT
 days_cumu_glm<-glmer(presence_absence~scale(days_since_ftf)+scale(cumulative_ftf)+
                        (1|array)+(1|month),
                data=glm_data,family=binomial)
@@ -176,7 +209,7 @@ tidy(days_cumu_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 7. Climate - DS_FTF NEGATIVE EFFECT
+# 9. Climate - DS_FTF NEGATIVE EFFECT
 climate_glm<-glmer(presence_absence~scale(days_since_ftf)+scale(cumulative_ftf)+
                      scale(snow_water_equiv_kgM2)+(1|array)+(1|month),
                      data=glm_data,family=binomial)
@@ -193,7 +226,7 @@ tidy(climate_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 8. Disturbance  - DS_FTF NEGATIVE EFFECT
+# 10. Disturbance  - DS_FTF NEGATIVE EFFECT
 dist_glm<-glmer(presence_absence~scale(days_since_ftf)+scale(cumulative_ftf)+scale(wide_lf)+
                   scale(lc_coniferous)+
                   (1|array)+(1|month),data=glm_data,family=binomial)
@@ -210,24 +243,24 @@ tidy(dist_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 9. Days since FTF x Coniferous - DS_FTF NEGATIVE EFFECT
-days_coni_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(lc_coniferous)+
+# 11. Snow depth x Coniferous - DS_FTF NEGATIVE EFFECT
+depth_coni_glm<-glmer(presence_absence~scale(snow_water_equiv_kgM2)*scale(lc_coniferous)+
                   scale(cumulative_ftf)+scale(snow_water_equiv_kgM2)+scale(wide_lf)+
                   (1|array)+(1|month),data=glm_data,family=binomial)
-summary(days_coni_glm)
+summary(depth_coni_glm)
 
 plot_model(
-  days_coni_glm,
+  depth_coni_glm,
   type = "est",
   transform = "exp"
 )
 
-tidy(days_coni_glm, effects = "fixed",
+tidy(depth_coni_glm, effects = "fixed",
      conf.int=TRUE,
      exponentiate=TRUE)
 
 
-# 10. Days since FTF x Snow depth - DS_FTF AND INT NEGATIVE EFFECT
+# 12. Days since FTF x Snow depth - DS_FTF AND INT NEGATIVE EFFECT
 days_depth_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
                        scale(cumulative_ftf)+scale(lc_coniferous)+scale(wide_lf)+
                        (1|array)+(1|month),data=glm_data,family=binomial)
@@ -255,7 +288,7 @@ plot_model(
 
 
 #Days since FTF x Snow depth 2 (removed all other terms) - DS_FTF AND INT NEGATIVE EFFECT
-days_depth2_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
+days_depth2only_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
                         (1|array)+(1|month),data=glm_data,family=binomial)
 summary(days_depth2_glm)
 
@@ -278,26 +311,42 @@ plot_model(
   )
 )
 
-
-# 11. Wide LF x Snow depth - DS_FTF NEGATIVE EFFECT
-wide_depth_glm<-glmer(presence_absence~scale(wide_lf)*scale(snow_water_equiv_kgM2)+
-                        scale(cumulative_ftf)+scale(lc_coniferous)+scale(days_since_ftf)+
-                        (1|array)+(1|month),data=glm_data,family=binomial)
-summary(wide_depth_glm)
+#Days since FTF x Snow depth 2 + Seismic - DS_FTF AND INT NEGATIVE EFFECT
+days_depth2_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
+                         scale(seismic_lines_conventional)+
+                         (1|array)+(1|month),data=glm_data,family=binomial)
+summary(days_depth2_glm)
 
 plot_model(
-  wide_depth_glm,
+  days_depth2_glm,
   type = "est",
   transform = "exp"
 )
 
-tidy(wide_depth_glm, effects = "fixed",
+  tidy(days_depth2_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 13. Seismic lines x Snow depth - DS_FTF NEGATIVE EFFECT
+seismic_depth_glm<-glmer(presence_absence~scale(seismic_lines_conventional)*scale(snow_water_equiv_kgM2)+
+                        scale(days_since_ftf)+
+                        (1|array)+(1|month),data=glm_data,family=binomial)
+summary(seismic_depth_glm)
+
+plot_model(
+  seismic_depth_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(seismic_depth_glm, effects = "fixed",
      conf.int=TRUE,
      exponentiate=TRUE)
 
 
 plot_model(
-  wide_depth_glm,
+  seismic_depth_glm,
   type = "pred",
   terms = c(
     "wide_lf",
@@ -307,11 +356,16 @@ plot_model(
 
 
 #----AIC----
-models<-list(null_glm,ftf_glm,seismic_glm,snow_glm,climate_glm,wide_glm,dist_glm,
-             coni_glm,cumu_glm,days_coni_glm,days_depth_glm,days_depth2_glm,wide_depth_glm)
+models<-list(null_glm,ftf_glm,seismic_glm,seismic_ftf_glm,seismic_ftf_depth_glm,snow_glm,climate_glm,wide_glm,dist_glm,
+             coni_glm,cumu_glm,days_coni_glm,days_depth_glm,days_depth2_glm,days_depth2only_glm,seismic_depth_glm)
 
-names(models)<-c("Null", "FTF", "Seismic", "Snow", "Climate", "Wide LF", "Disturbance",
+names(models)<-c("Null", "FTF", "Seismic", "Seismic + FTF", "Seismic + FTF + Depth","Snow", "Climate", "Wide LF", "Disturbance",
                   "Coniferous", "Cumulative FTF",  "Days Since FTF x Coniferous",
-                 "Days Since FTF x Snow Depth","Days Since FTF x Snow Depth 2",
-                 "Wide LF x Snow Depth")
+                 "Days Since FTF x Snow Depth","Days Since FTF x Snow Depth 2 + Seismic",
+                 "Days Since FTF x Snow Depth 2","Seismic x Snow Depth + FTF")
 aictab(models)
+
+
+#----VIF----
+
+check_collinearity(_glm)

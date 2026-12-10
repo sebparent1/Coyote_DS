@@ -300,7 +300,8 @@ ggplot(ftf_gt50_coy|>
 
 #Spearman's correlation
 covs_interest<-covs_buffer|>
-  select(wide_lf,seismic_lines_conventional,lc_coniferous)
+  select(wide_lf,narrow_lf,seismic_lines_conventional,lc_coniferous,lc_mixedwood,
+         lc_broadleaf,roads,pipe_trans)
 
 cor(covs_interest,method="spearman")
 

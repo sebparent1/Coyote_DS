@@ -6,6 +6,7 @@ library("sjPlot")
 library("AICcmodavg")
 library("broom.mixed")
 library("performance")
+library("ggplot2")
 
 #----Cox Mixed Effects----
 coxme_climate<-coxme(Surv(days_since_ftf,presence_absence)~cumulative_ftf+
@@ -96,6 +97,54 @@ tidy(wide_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
+# 2. Narrow LFs - NEGATIVE EFFECT
+narrow_glm<-glmer(presence_absence~scale(narrow_lf)+(1|array)+(1|month),
+                data=glm_data,family=binomial)
+summary(narrow_glm)
+
+plot_model(
+  narrow_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(narrow_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 2. Trails - NO EFFECT
+trail_glm<-glmer(presence_absence~scale(trails)+(1|array)+(1|month),
+                  data=glm_data,family=binomial)
+summary(trail_glm)
+
+plot_model(
+  trail_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(trail_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 2. Roads - NO EFFECT (MAYBE SLIGHT POSITIVE)
+road_glm<-glmer(presence_absence~scale(roads)+(1|array)+(1|month),
+                data=glm_data,family=binomial)
+summary(road_glm)
+
+plot_model(
+  road_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(road_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE))
+
+
 # 3. Seismic lines  - NEGATIVE EFFECT
 seismic_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+
                          (1|array)+(1|month),data=glm_data,family=binomial)
@@ -112,8 +161,131 @@ tidy(seismic_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
+# 3. 3D seismic lines  - NEGATIVE EFFECT
+seismic3D_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+scale(seismic_lines_3D)+
+                     (1|array)+(1|month),data=glm_data,family=binomial)
+summary(seismic3D_glm)
+
+plot_model(
+  seismic3D_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(seismic3D_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+# 3. Seismic lines + Narrow LF  - NEGATIVE EFFECT
+seismic_narrow_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+
+                            scale(narrow_lf)+
+                     (1|array)+(1|month),data=glm_data,family=binomial)
+summary(seismic_narrow_glm)
+
+plot_model(
+  seismic_narrow_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(seismic_narrow_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 3. Days Since FTF + Seismic lines + Narrow LF  - NEGATIVE EFFECT
+days_seismic_narrow_glm<-glmer(presence_absence~scale(days_since_ftf)+scale(seismic_lines_conventional)+
+                            scale(narrow_lf)+
+                            (1|array)+(1|month),data=glm_data,family=binomial)
+summary(days_seismic_narrow_glm)
+
+plot_model(
+  days_seismic_narrow_glm,
+  type = "est",
+  transform = "exp")
+
+
+
+top_model_OR<-tidy(days_seismic_narrow_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+top_model_OR<-top_model_OR|>
+  filter(term!="(Intercept)")|>
+  mutate(term=c(
+    "Days Since FTF",
+    "Conventional Seismic Lines",
+    "Narrow LF"
+  ))
+
+ggplot(top_model_OR,
+       aes(x = estimate, y = term)) +
+  geom_point(size = 3) +
+  geom_errorbarh(
+    aes(xmin = conf.low,
+        xmax = conf.high),
+    height = 0.15
+  ) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    colour = "black"
+  ) +
+  scale_x_continuous(
+    limits = c(0.5, 1.5)
+  ) +
+  labs(
+    x = "Odds Ratio",
+    y = NULL
+  ) +
+  theme_classic(base_size = 12)+
+    theme(
+      text = element_text(family = "Times New Roman"),
+      axis.title.x = element_text(size = 12),
+      axis.text = element_text(size = 11),
+      axis.text.y = element_text(size = 12),
+      panel.background = element_rect(
+        fill = "#BDD7EE",
+        colour = NA
+    ))
+
+# 3. Seismic lines + Narrow LF + Snow Depth - NEGATIVE EFFECT
+seismic_narrow_depth_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+
+                                 scale(narrow_lf)+scale(snow_water_equiv_kgM2)+
+                                 (1|array)+(1|month),data=glm_data,family=binomial)
+summary(seismic_narrow_depth_glm)
+
+plot_model(
+  seismic_narrow_depth_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(seismic_narrow_depth_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 3. Pipelines and transmission lines - NO EFFECT
+trans_glm<-glmer(presence_absence~scale(pipe_trans)+
+                     (1|array)+(1|month),data=glm_data,family=binomial)
+summary(trans_glm)
+
+plot_model(
+  trans_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(trans_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+
 # 4. Seismic lines and FTF - BOTH STRONG NEGATIVE EFFECT
 seismic_ftf_glm<-glmer(presence_absence~scale(seismic_lines_conventional)+scale(days_since_ftf)+
+                         scale(narrow_lf)+
                      (1|array)+(1|month),data=glm_data,family=binomial)
 summary(seismic_ftf_glm)
 
@@ -144,7 +316,7 @@ tidy(seismic_ftf_depth_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 5. Snow depth - NO EFFECT (with month)
+# 5. Snow depth - NO EFFECT
 snow_glm<-glmer(presence_absence~scale(snow_water_equiv_kgM2)+(1|array)+(1|month),
                    data=glm_data,family=binomial)
 summary(snow_glm)
@@ -160,18 +332,36 @@ tidy(snow_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 6. Coniferous - NO EFFECT
-coni_glm<-glmer(presence_absence~scale(lc_coniferous)+(1|array)+(1|month),
+# 6. Coniferous + Mixedwood - MIXEDWOOD POSITIVE EFFECT
+tree_glm<-glmer(presence_absence~scale(lc_coniferous)+
+                  scale(lc_mixedwood)+(1|array)+(1|month),
                    data=glm_data,family=binomial)
-summary(coni_glm)
+summary(tree_glm)
 
 plot_model(
-  coni_glm,
+  tree_glm,
   type = "est",
   transform = "exp"
 )
 
-tidy(coni_glm, effects = "fixed",
+tidy(tree_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 6. Intact forest - NO EFFECT
+intact_glm<-glmer(presence_absence~scale(intact_forest)+
+                  (1|array)+(1|month),
+                data=glm_data,family=binomial)
+summary(intact_glm)
+
+plot_model(
+  intact_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(intact_glm, effects = "fixed",
      conf.int=TRUE,
      exponentiate=TRUE)
 
@@ -205,6 +395,40 @@ plot_model(
 )
 
 tidy(days_cumu_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 8. Days since and Snow Depth - DS_FTF NEGATIVE EFFECT
+ftf_depth_glm<-glmer(presence_absence~scale(days_since_ftf)+scale(snow_water_equiv_kgM2)+
+                       (1|array)+(1|month),
+                     data=glm_data,family=binomial)
+summary(ftf_depth_glm)
+
+plot_model(
+  ftf_depth_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(ftf_depth_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+
+# 8. Days since and Intact forest - DS_FTF NEGATIVE EFFECT
+days_intact_glm<-glmer(presence_absence~scale(days_since_ftf)+scale(intact_forest)+
+                       (1|array)+(1|month),
+                     data=glm_data,family=binomial)
+summary(days_intact_glm)
+
+plot_model(
+  days_intact_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(days_intact_glm, effects = "fixed",
      conf.int=TRUE,
      exponentiate=TRUE)
 
@@ -243,26 +467,103 @@ tidy(dist_glm, effects = "fixed",
      exponentiate=TRUE)
 
 
-# 11. Snow depth x Coniferous - DS_FTF NEGATIVE EFFECT
-depth_coni_glm<-glmer(presence_absence~scale(snow_water_equiv_kgM2)*scale(lc_coniferous)+
-                  scale(cumulative_ftf)+scale(snow_water_equiv_kgM2)+scale(wide_lf)+
+# 11. Snow depth x Intact - DS_FTF NEGATIVE EFFECT
+depth_tree_glm<-glmer(presence_absence~scale(snow_water_equiv_kgM2)*scale(intact_forest)
+                  +scale(narrow_lf)+scale(seismic_lines_conventional)+
                   (1|array)+(1|month),data=glm_data,family=binomial)
 summary(depth_coni_glm)
 
 plot_model(
-  depth_coni_glm,
+  depth_tree_glm,
   type = "est",
   transform = "exp"
 )
 
-tidy(depth_coni_glm, effects = "fixed",
+tidy(depth_tree_glm, effects = "fixed",
      conf.int=TRUE,
      exponentiate=TRUE)
 
 
+# 11. Days Since FTF x Seismic + Narrow - INTERACTION NO EFFECT
+ftf_seismic_narrow_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(seismic_lines_conventional)+
+                          scale(narrow_lf)+
+                      +(1|array)+(1|month),data=glm_data,family=binomial)
+summary(ftf_seismic_narrow_glm)
+
+plot_model(
+  ftf_seismic_narrow_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(ftf_seismic_narrow_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+plot_model(
+  days_seismic_narrow_glm,
+  type = "pred",
+  terms = c(
+    "days_since_ftf",
+    "seismic_lines_conventional",
+    "narrow_lf"
+  )
+)
+
+
+# 11. Days Since FTF x Narrow + Seismic - INTERACTION NO EFFECT
+ftf_narrow_seismic_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(narrow_lf)+
+                              scale(seismic_lines_conventional)+
+                                +(1|array)+(1|month),data=glm_data,family=binomial)
+summary(ftf_narrow_seismic_glm)
+
+plot_model(
+  ftf_narrow_seismic_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(ftf_seismic_narrow_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+plot_model(
+  ftf_narrow_seismic_glm,
+  type = "pred",
+  terms = c(
+    "days_since_ftf",
+    "seismic_lines_conventional"
+  )
+)
+
+# 11. Days Since FTF x Intact forest - DS_FTF NEGATIVE AND INTERACTION POSITIVE
+ftf_intact_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(intact_forest)
+                        +(1|array)+(1|month),data=glm_data,family=binomial)
+summary(days_intact_glm)
+
+plot_model(
+  days_intact_glm,
+  type = "est",
+  transform = "exp"
+)
+
+tidy(days_intact_glm, effects = "fixed",
+     conf.int=TRUE,
+     exponentiate=TRUE)
+
+plot_model(
+  days_intact_glm,
+  type = "pred",
+  terms = c(
+    "days_since_ftf",
+    "intact_forest"
+  )
+)
+
+
 # 12. Days since FTF x Snow depth - DS_FTF AND INT NEGATIVE EFFECT
-days_depth_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
-                       scale(cumulative_ftf)+scale(lc_coniferous)+scale(wide_lf)+
+days_depth_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)
+                       +scale(lc_mixedwood)+scale(narrow_lf)+
                        (1|array)+(1|month),data=glm_data,family=binomial)
 summary(days_depth_glm)
 
@@ -288,12 +589,12 @@ plot_model(
 
 
 #Days since FTF x Snow depth 2 (removed all other terms) - DS_FTF AND INT NEGATIVE EFFECT
-days_depth2only_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
+days_depth_glm<-glmer(presence_absence~scale(days_since_ftf)*scale(snow_water_equiv_kgM2)+
                         (1|array)+(1|month),data=glm_data,family=binomial)
-summary(days_depth2_glm)
+summary(days_depth_glm)
 
 plot_model(
-  days_depth2_glm,
+  days_depth_glm,
   type = "est",
   transform = "exp"
 )
@@ -303,7 +604,7 @@ tidy(days_depth2_glm, effects = "fixed",
      exponentiate=TRUE)
 
 plot_model(
-  days_depth2_glm,
+  days_depth_glm,
   type = "pred",
   terms = c(
     "days_since_ftf",
@@ -329,7 +630,7 @@ plot_model(
 
 
 # 13. Seismic lines x Snow depth - DS_FTF NEGATIVE EFFECT
-seismic_depth_glm<-glmer(presence_absence~scale(seismic_lines_conventional)*scale(snow_water_equiv_kgM2)+
+seismic_depth_glm<-glmer(presence_absence~scale(narrow_lf)*scale(snow_water_equiv_kgM2)+
                         scale(days_since_ftf)+
                         (1|array)+(1|month),data=glm_data,family=binomial)
 summary(seismic_depth_glm)
@@ -357,15 +658,33 @@ plot_model(
 
 #----AIC----
 models<-list(null_glm,ftf_glm,seismic_glm,seismic_ftf_glm,seismic_ftf_depth_glm,snow_glm,climate_glm,wide_glm,dist_glm,
-             coni_glm,cumu_glm,days_coni_glm,days_depth_glm,days_depth2_glm,days_depth2only_glm,seismic_depth_glm)
+             tree_glm,cumu_glm,depth_tree_glm,days_depth_glm,days_depth2_glm,days_depth2only_glm,seismic_depth_glm)
 
 names(models)<-c("Null", "FTF", "Seismic", "Seismic + FTF", "Seismic + FTF + Depth","Snow", "Climate", "Wide LF", "Disturbance",
-                  "Coniferous", "Cumulative FTF",  "Days Since FTF x Coniferous",
+                  "Tree", "Cumulative FTF",  "Snow depth x Mixedwood + Narrow LF",
                  "Days Since FTF x Snow Depth","Days Since FTF x Snow Depth 2 + Seismic",
                  "Days Since FTF x Snow Depth 2","Seismic x Snow Depth + FTF")
 aictab(models)
 
 
+
+models_final<-list(null_glm,ftf_glm,cumu_glm,snow_glm,narrow_glm,seismic_glm,
+                   intact_glm,seismic_narrow_glm,days_intact_glm,ftf_depth_glm,
+                   days_seismic_narrow_glm,seismic_narrow_depth_glm,
+                   ftf_seismic_narrow_glm,ftf_narrow_seismic_glm,
+                   ftf_intact_glm,days_depth_glm
+                   )
+
+names(models_final)<-c("Null", "Days Since FTF", "Cumulative FTF", "Snow Depth", "Narrow LF", 
+                       "Seismic Lines", "Intact Forest", "Seismic + Narrow LF",
+                       "Days Since FTF  + Intact Forest", "Days Since FTF + Snow Depth",
+                      "Days Since FTF + Seismic + Narrow LF", "Seismic + Narrow LF + Snow Depth",
+                      "Days Since FTF x Seismic + Narrow LF", "Days Since FTF x Narrow LF + Seismic",
+                       "Days Since FTF x Intact Forest", "Days Since FTF x Snow Depth")
+
+aictab(models_final)
+
+
 #----VIF----
 
-check_collinearity(_glm)
+check_collinearity(days_seismic_narrow_glm)

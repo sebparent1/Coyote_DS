@@ -4,7 +4,7 @@ library(ggplot2)
 library(skimr)
 library(dplyr)
 library(lubridate)
-rm(list=ls())
+
 
 Sys.setenv(TZ = "America/Vancouver")
 
@@ -29,13 +29,17 @@ site_covs<-read.csv("data/raw/OSM_site_covariates_2021-2024.csv")
 #Create intact forest covariate
 site_covs<-site_covs|>
   mutate(
-    intact_forest=lc_broadleaf+lc_coniferous+lc_mixedwood
+    intact_forest=lc_coniferous+lc_mixedwood
   )
 
 site_covs<-site_covs|>
   mutate(
     wide_lf=roads+seismic_lines_conventional+pipe_trans
   )
+
+site_covs<-site_covs|>
+  mutate(
+    narrow_lf=trails+seismic_lines_3D)
 
 buffer<-500
 covs_buffer<-site_covs|>
@@ -379,10 +383,11 @@ covs_final<-ftf_gt50_coy|>
   select(site,array,date,month,presence_absence,snow,snow_water_equiv_kgM2,precip_mm,days_since_ftf
          ,cumulative_ftf)
 covs_final<-covs_final|>
-  left_join(covs_buffer|>select(site,seismic_lines_conventional,seismic_lines_3D,
+  left_join(covs_buffer|>select(site,seismic_lines_conventional,seismic_lines_3D,trails,
                                 seismic_total,roads,cfi_with_harvest,lc_coniferous,
-                                ,wide_lf,intact_forest,pipe_trans),
+                                ,wide_lf,intact_forest,pipe_trans,narrow_lf,lc_broadleaf,
+                                lc_mixedwood,trails),
             by="site")
 
-unique(daily_climate$site)
+
 
